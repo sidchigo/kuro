@@ -9,6 +9,7 @@ import { embedCandidateDocuments, dotProduct, getServerVibeAnchors } from '$lib/
 import { formatMovieDocument } from '$lib/embeddingConfig';
 import { slugify, VIBE_BY_ANCHOR, VIBE_PAGES, WORLD_PAGES, type VibePage } from '$lib/seo/site';
 import type { HorrorMatch } from '$lib/types';
+import { waitForIdle } from './activity';
 
 /** Number of sentence sections shown on each movies-like page. */
 const SECTIONS_PER_PAGE = 3;
@@ -179,6 +180,7 @@ async function pickVibesForFilm(filmVec: Float32Array): Promise<VibePage[]> {
 }
 
 async function generate(tmdbId: number): Promise<boolean> {
+  await waitForIdle();
   const seed = await fetchSeedMovieDetails(tmdbId);
   if (!seed) {
     await db.update(seoFilms).set({ failedAt: Date.now() }).where(eq(seoFilms.tmdbId, tmdbId));
@@ -203,6 +205,7 @@ async function generate(tmdbId: number): Promise<boolean> {
   // Each section uses a different sentence and excludes films already shown,
   // so the page shows how the sentence changes the recommendations.
   for (const vibe of vibes) {
+    await waitForIdle();
     const result = await processDiscovery({
       movieId: seed.id,
       seed,

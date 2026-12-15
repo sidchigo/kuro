@@ -5,6 +5,7 @@ import { hydrateWinningMovies } from '$lib/tmdb';
 import { authenticateRequest } from '$lib/auth';
 import { db } from '$lib/db';
 import { discoveryLogs } from '$lib/schema';
+import { trackUserRequest } from '$lib/server/activity';
 
 const DiscoverBodySchema = z.object({
   movieId: z.number().optional(),
@@ -19,7 +20,9 @@ const DiscoverBodySchema = z.object({
   candidateCount: z.number().optional(),
 });
 
-export const POST: RequestHandler = async ({ request, url }) => {
+export const POST: RequestHandler = (event) => trackUserRequest(async () => handleDiscover(event));
+
+const handleDiscover: RequestHandler = async ({ request, url }) => {
   try {
     const user = await authenticateRequest(request);
     const customTmdbKey = request.headers.get('x-tmdb-key') || url.searchParams.get('tmdbKey') || undefined;

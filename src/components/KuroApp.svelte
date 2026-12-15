@@ -358,7 +358,7 @@
 
       {#if discoveryResults && discoveryResults.matches.length > 0 && !isDiscovering}
         <div class="border-b border-[#262629] px-4 py-2.5 flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[#8A8882]">
-          <span>04 / THREE NIGHTMARES</span>
+          <span>03 / THREE NIGHTMARES</span>
           <button type="button" onclick={handleShare} class="text-[#F2EFE9] hover:text-accent transition-colors">
             {shareLabel}
           </button>

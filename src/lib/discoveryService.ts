@@ -10,7 +10,7 @@ import {
   dotProduct,
   getServerVibeAnchors,
 } from './embeddings';
-import { vectorCache } from './vectorCache';
+import { getVectors, setVectors } from './server/vectorStore';
 import { EMBEDDING_CONFIG } from './embeddingConfig';
 import {
   createPitch,
@@ -138,7 +138,9 @@ export async function getDiscoveryCandidates(request: DiscoverRequest): Promise<
 
 export async function processDiscovery(request: DiscoverRequest): Promise<DiscoverResponse> {
   const { sentence = '' } = request;
+  const t0 = Date.now();
   const candidateResult = await getDiscoveryCandidates(request);
+  const tCandidates = Date.now();
 
   if (!candidateResult.seed || candidateResult.candidates.length === 0) {
     return {
@@ -153,11 +155,13 @@ export async function processDiscovery(request: DiscoverRequest): Promise<Discov
 
   // Stage 3: EmbeddingGemma-300M Semantic Ranking with Persistent Vector Cache
   const userQuery = formatUserQuery(sentence, seed);
-  const queryVector = await embedQuery(userQuery);
-
-  // 1. Vector Cache Lookup: retrieve already-embedded movies in <5ms
+  // Query embedding and stored-vector lookup run in parallel.
   const eligibleIds = eligibleCandidates.map((c) => c.id);
-  const cachedVectorsMap = await vectorCache.getMany(eligibleIds);
+  const [queryVector, cachedVectorsMap] = await Promise.all([
+    embedQuery(userQuery),
+    getVectors(eligibleIds),
+  ]);
+  const tLookup = Date.now();
 
   const missCandidates: TMDBRawMovie[] = [];
   const vectorMap = new Map<number, Float32Array>();
@@ -184,9 +188,10 @@ export async function processDiscovery(request: DiscoverRequest): Promise<Discov
       toCache.push({ tmdbId: movie.id, vector: vec });
     }
 
-    // Persist newly computed vectors in vectorCache
-    await vectorCache.setMany(toCache);
+    // Persist newly computed vectors (memory + SQLite) so they are never embedded twice
+    await setVectors(toCache);
   }
+  const tEmbed = Date.now();
 
   // 3. Dot-Product Ranking against normalized 256-d query vector
   const scored = eligibleCandidates.map((movie) => {
@@ -216,6 +221,12 @@ export async function processDiscovery(request: DiscoverRequest): Promise<Discov
     hydrateWinningMovies(winningIds),
     getServerVibeAnchors(),
   ]);
+  const tHydrate = Date.now();
+  console.log(
+    `[discover] total ${tHydrate - t0}ms · tmdb candidates ${tCandidates - t0}ms (${eligibleCandidates.length}) · ` +
+      `query+lookup ${tLookup - tCandidates}ms · embed ${missCandidates.length} new ${tEmbed - tLookup}ms · ` +
+      `hydrate ${tHydrate - tEmbed}ms`
+  );
 
   const hydratedMatches: HorrorMatch[] = winningScored.map(({ movie: raw, similarity }) => {
     const extra = hydrationMap.get(raw.id);

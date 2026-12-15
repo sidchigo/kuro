@@ -410,8 +410,8 @@
               </p>
               {#if seo.generation.running}
                 <p class="text-accent">
-                  GENERATING {seo.generation.done + seo.generation.failed} / {seo.generation.queued}
-                  {#if seo.generation.current}· {seo.generation.current}{/if}
+                  GENERATING {seo.generation.done + seo.generation.failed} / {seo.generation.queued} PAGES
+                  {#if seo.generation.current}· NOW BUILDING: “MOVIES LIKE {seo.generation.current}”{/if}
                 </p>
               {/if}
             {/if}
