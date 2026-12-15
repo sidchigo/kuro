@@ -51,38 +51,36 @@
           </span>
         {/if}
       </div>
-      {#if currentUser}
-        <a
-          href="/archive"
-          class="font-mono text-[9px] uppercase text-accent hover:text-[#F2EFE9] border border-[#262629] hover:border-accent px-2 py-0.5 transition-colors"
-        >
-          [EXPAND]
-        </a>
-      {/if}
+      <a
+        href="/archive"
+        class="font-mono text-[9px] uppercase text-accent hover:text-[#F2EFE9] border border-[#262629] hover:border-accent px-2 py-0.5 transition-colors"
+      >
+        [EXPAND]
+      </a>
     </div>
+
+    {#if !currentUser}
+      <div class="border border-[#262629] p-3 bg-[#0A0A0B] font-mono text-[9px] uppercase tracking-wider leading-relaxed text-[#8A8882]">
+        SAVED ON THIS DEVICE ONLY.
+        <button
+          type="button"
+          onclick={onOpenAuth}
+          class="ml-1 text-accent hover:text-[#F2EFE9] transition-colors uppercase"
+        >
+          [SIGN IN TO SYNC]
+        </button>
+      </div>
+    {/if}
 
     <!-- 1. Plan to Watch (Watchlist) -->
     <div>
       <div class="flex items-center justify-between border-b border-[#262629] pb-2 mb-3">
         <span class="font-mono text-xs tracking-widest text-[#8A8882] uppercase">
-          PLAN TO WATCH {currentUser ? `(${sortedWatchlist.length})` : ''}
+          PLAN TO WATCH ({sortedWatchlist.length})
         </span>
       </div>
 
-      {#if !currentUser}
-        <div class="border border-[#262629] p-3 bg-[#0A0A0B]">
-          <p class="font-mono text-[9px] text-[#8A8882] uppercase tracking-wider leading-relaxed mb-2">
-            SIGN IN TO ACCESS YOUR SAVED WATCHLIST
-          </p>
-          <button
-            type="button"
-            onclick={onOpenAuth}
-            class="font-mono text-[9px] text-accent hover:text-[#F2EFE9] uppercase border border-[#262629] hover:border-accent px-2 py-1 transition-colors"
-          >
-            [SIGN IN / REGISTER]
-          </button>
-        </div>
-      {:else if sortedWatchlist.length === 0}
+      {#if sortedWatchlist.length === 0}
         <p class="font-mono text-[10px] text-[#8A8882]/60 uppercase tracking-wider py-1">
           NO FILMS SAVED
         </p>
@@ -144,24 +142,11 @@
     <div>
       <div class="flex items-center justify-between border-b border-[#262629] pb-2 mb-3">
         <span class="font-mono text-xs tracking-widest text-[#8A8882] uppercase">
-          RECENT SEARCHES {currentUser ? `(${recentSeeds.length})` : ''}
+          RECENT SEARCHES ({recentSeeds.length})
         </span>
       </div>
 
-      {#if !currentUser}
-        <div class="border border-[#262629] p-3 bg-[#0A0A0B]">
-          <p class="font-mono text-[9px] text-[#8A8882] uppercase tracking-wider leading-relaxed mb-2">
-            SIGN IN TO SAVE YOUR SEARCH HISTORY
-          </p>
-          <button
-            type="button"
-            onclick={onOpenAuth}
-            class="font-mono text-[9px] text-accent hover:text-[#F2EFE9] uppercase border border-[#262629] hover:border-accent px-2 py-1 transition-colors"
-          >
-            [SIGN IN / REGISTER]
-          </button>
-        </div>
-      {:else if recentSeeds.length === 0}
+      {#if recentSeeds.length === 0}
         <p class="font-mono text-[10px] text-[#8A8882]/60 uppercase tracking-wider py-1">
           NO RECENT SEARCHES
         </p>
@@ -203,9 +188,9 @@
     <div>
       <div class="flex items-center justify-between border-b border-[#262629] pb-2 mb-3">
         <span class="font-mono text-xs tracking-widest text-[#8A8882] uppercase">
-          ALREADY SEEN {currentUser ? `(${seenList.length})` : ''}
+          ALREADY SEEN ({seenList.length})
         </span>
-        {#if currentUser && seenList.length > 0}
+        {#if seenList.length > 0}
           <button
             type="button"
             onclick={onClearSeen}
@@ -216,20 +201,7 @@
         {/if}
       </div>
 
-      {#if !currentUser}
-        <div class="border border-[#262629] p-3 bg-[#0A0A0B]">
-          <p class="font-mono text-[9px] text-[#8A8882] uppercase tracking-wider leading-relaxed mb-2">
-            SIGN IN TO MAINTAIN YOUR SEEN BLACKLIST & STAR RATINGS
-          </p>
-          <button
-            type="button"
-            onclick={onOpenAuth}
-            class="font-mono text-[9px] text-accent hover:text-[#F2EFE9] uppercase border border-[#262629] hover:border-accent px-2 py-1 transition-colors"
-          >
-            [SIGN IN / REGISTER]
-          </button>
-        </div>
-      {:else if seenList.length === 0}
+      {#if seenList.length === 0}
         <p class="font-mono text-[10px] text-[#8A8882]/60 uppercase tracking-wider py-1">
           0 FILMS BLACKLISTED
         </p>

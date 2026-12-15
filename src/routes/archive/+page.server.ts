@@ -1,7 +1,6 @@
 import type { PageServerLoad } from './$types';
-import { requireAuth } from '$lib/auth';
+import { authenticateRequest } from '$lib/auth';
 import { getUserLibrary } from '$lib/server/library';
-import { redirect } from '@sveltejs/kit';
 
 export const load: PageServerLoad = async ({ request, cookies, setHeaders, depends }) => {
   depends('app:auth');
@@ -10,15 +9,17 @@ export const load: PageServerLoad = async ({ request, cookies, setHeaders, depen
     'Cache-Control': 'no-store, no-cache, must-revalidate',
   });
 
-  const authCheck = await requireAuth(request, cookies);
-  if ('errorResponse' in authCheck) {
-    throw redirect(302, '/?auth_error=' + encodeURIComponent('Authentication required to access your persistent archive.'));
+  const user = await authenticateRequest(request, cookies);
+
+  // Signed-out visitors see the library saved in their browser (loaded client-side).
+  if (!user) {
+    return { user: null, watchlist: [], seenList: [], recentSeeds: [] };
   }
 
-  const library = await getUserLibrary(authCheck.user.id);
+  const library = await getUserLibrary(user.id);
 
   return {
-    user: authCheck.user,
+    user,
     watchlist: library.watchlist,
     seenList: library.seenList,
     recentSeeds: library.recentSeeds,

@@ -19,6 +19,7 @@
   let layoutMode = $state<'list' | 'grid'>('list');
 
   onMount(() => {
+    if (!data.user) library.useGuest();
     try {
       const saved = localStorage.getItem('kuro_archive_layout');
       if (saved === 'list' || saved === 'grid') {
@@ -90,6 +91,7 @@
 <svelte:head>
   <title>kuro. // Archive</title>
   <meta name="description" content="Your complete horror archive, watchlist, and custom ratings." />
+  <meta name="robots" content="noindex, nofollow" />
 </svelte:head>
 
 <div class="min-h-screen bg-[#0A0A0B] flex flex-col select-none text-[#F2EFE9]">

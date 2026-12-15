@@ -86,6 +86,56 @@
     }
   }
 
+  interface SeoStatus {
+    counts: { total: number; generated: number; failed: number };
+    generation: { running: boolean; queued: number; done: number; failed: number; current?: string };
+  }
+  let seo = $state<SeoStatus | null>(null);
+  let seoBusy = $state(false);
+  let seoPoll: ReturnType<typeof setInterval> | null = null;
+
+  async function loadSeo() {
+    const res = await fetch('/api/admin/seo');
+    if (res.ok) seo = await res.json();
+    if (seo?.generation.running && !seoPoll) {
+      seoPoll = setInterval(loadSeo, 5000);
+    } else if (!seo?.generation.running && seoPoll) {
+      clearInterval(seoPoll);
+      seoPoll = null;
+    }
+  }
+
+  async function seoAction(body: Record<string, unknown>) {
+    seoBusy = true;
+    actionMessage = null;
+    try {
+      const res = await fetch('/api/admin/seo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const resData = await res.json();
+      if (!res.ok) {
+        actionMessage = resData.error || 'SEO action failed.';
+      } else if (body.action === 'seed') {
+        actionMessage = `Added ${resData.added} films to the page list.`;
+      }
+      await loadSeo();
+    } catch {
+      actionMessage = 'Network error running SEO action.';
+    } finally {
+      seoBusy = false;
+    }
+  }
+
+  $effect(() => {
+    if (activeTab === 'stats') loadSeo();
+    return () => {
+      if (seoPoll) clearInterval(seoPoll);
+      seoPoll = null;
+    };
+  });
+
   const tabs: readonly ('users' | 'logs' | 'stats')[] = ['users', 'logs', 'stats'];
 </script>
 
@@ -351,6 +401,40 @@
               <p class="font-serif text-2xl text-[#8A8882]">LOADING TELEMETRY...</p>
             </div>
           {/if}
+
+          <div class="mt-10 border border-[#262629] p-6 bg-[#121214] font-mono text-xs space-y-4">
+            <p class="text-[10px] text-[#8A8882] uppercase tracking-wider">SEO PAGES // MOVIES LIKE…</p>
+            {#if seo}
+              <p class="text-[#F2EFE9]">
+                {seo.counts.generated} / {seo.counts.total} PAGES GENERATED · {seo.counts.failed} FAILED
+              </p>
+              {#if seo.generation.running}
+                <p class="text-accent">
+                  GENERATING {seo.generation.done + seo.generation.failed} / {seo.generation.queued}
+                  {#if seo.generation.current}· {seo.generation.current}{/if}
+                </p>
+              {/if}
+            {/if}
+            <div class="flex flex-wrap gap-3">
+              <button
+                type="button"
+                disabled={seoBusy}
+                onclick={() => seoAction({ action: 'seed', pages: 25 })}
+                class="border border-[#262629] px-3 py-2 uppercase hover:border-accent disabled:opacity-40"
+              >
+                [ADD TOP HORROR FILMS]
+              </button>
+              <button
+                type="button"
+                disabled={seoBusy || seo?.generation.running}
+                onclick={() => seoAction({ action: 'generate', limit: 50 })}
+                class="border border-[#262629] px-3 py-2 uppercase hover:border-accent disabled:opacity-40"
+              >
+                [GENERATE NEXT 50]
+              </button>
+              <a href="/movies-like" target="_blank" class="border border-[#262629] px-3 py-2 uppercase hover:border-accent">[VIEW HUB ↗]</a>
+            </div>
+          </div>
         </div>
       {/if}
     </div>

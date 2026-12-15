@@ -37,10 +37,108 @@ export interface InitialLibraryState {
   recentSeeds: RecentSeedItem[];
 }
 
+/** localStorage key for the signed-out library (watchlist, seen list, recent searches). */
+export const GUEST_LIBRARY_KEY = 'kuro_guest_library';
+
+function readGuestLibrary(): InitialLibraryState | null {
+  try {
+    const raw = localStorage.getItem(GUEST_LIBRARY_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return {
+      watchlist: Array.isArray(parsed.watchlist) ? parsed.watchlist : [],
+      seenList: Array.isArray(parsed.seenList) ? parsed.seenList : [],
+      recentSeeds: Array.isArray(parsed.recentSeeds) ? parsed.recentSeeds : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** True when this browser holds a signed-out library with at least one item. */
+export function hasGuestLibrary(): boolean {
+  const data = readGuestLibrary();
+  return Boolean(data && (data.watchlist.length || data.seenList.length || data.recentSeeds.length));
+}
+
+const jsonPost = (url: string, body: unknown, method = 'POST') =>
+  fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+/**
+ * Copies the signed-out library into the signed-in account (all endpoints upsert, so
+ * repeating it is harmless), then clears it from this browser.
+ */
+export async function importGuestLibrary(): Promise<number> {
+  const data = readGuestLibrary();
+  if (!data) return 0;
+  let imported = 0;
+  // Skip watchlist films the account has already marked as seen.
+  // Same rule as the store: a film matches by id or by normalized title.
+  let accountSeen: SeenItem[] = [];
+  try {
+    const res = await fetch('/api/user/library');
+    if (res.ok) accountSeen = (await res.json()).seenList || [];
+  } catch {
+    // import everything if the account library can't be read
+  }
+  const seenIds = new Set(accountSeen.map((s) => s.id));
+  const seenTitles = new Set(accountSeen.map((s) => normalizeTitle(s.title)));
+  const alreadySeen = (w: WatchlistItem) => seenIds.has(w.id) || seenTitles.has(normalizeTitle(w.title));
+  // Watchlist first: saving a seen film removes it from the server watchlist.
+  for (const item of data.watchlist.filter((w) => !alreadySeen(w))) {
+    if ((await jsonPost('/api/user/watchlist', item).catch(() => null))?.ok) imported++;
+  }
+  for (const item of data.seenList) {
+    if ((await jsonPost('/api/user/seen', item).catch(() => null))?.ok) imported++;
+  }
+  // Oldest first so the newest search ends up most recent.
+  for (const item of [...data.recentSeeds].reverse()) {
+    if ((await jsonPost('/api/user/recent-seeds', item).catch(() => null))?.ok) imported++;
+  }
+  try {
+    localStorage.removeItem(GUEST_LIBRARY_KEY);
+  } catch {
+    // ignore
+  }
+  return imported;
+}
+
 export function createLibraryStore(initial: InitialLibraryState) {
   let watchlist = $state<WatchlistItem[]>(initial.watchlist);
   let seenList = $state<SeenItem[]>(initial.seenList);
   let recentSeeds = $state<RecentSeedItem[]>(initial.recentSeeds);
+  /** Signed out: changes are saved to localStorage instead of the API. */
+  let guest = $state(false);
+
+  function saveGuest(): void {
+    if (!guest) return;
+    try {
+      localStorage.setItem(
+        GUEST_LIBRARY_KEY,
+        JSON.stringify({ watchlist, seenList, recentSeeds })
+      );
+    } catch {
+      // Storage full or unavailable: keep in memory only
+    }
+  }
+
+  /** Sends a change to the account API, or saves locally when signed out. */
+  function persist(url: string, init?: RequestInit): void {
+    if (guest) {
+      saveGuest();
+      return;
+    }
+    fetch(url, init).catch(() => {});
+  }
+
+  /** Switches to signed-out mode and loads this browser's saved library. */
+  function useGuest(): void {
+    guest = true;
+    const data = readGuestLibrary();
+    watchlist = data?.watchlist ?? [];
+    seenList = data?.seenList ?? [];
+    recentSeeds = data?.recentSeeds ?? [];
+  }
 
   const sortedWatchlist = $derived.by(() =>
     [...watchlist].sort((a, b) => {
@@ -58,6 +156,7 @@ export function createLibraryStore(initial: InitialLibraryState) {
   }
 
   async function load(): Promise<void> {
+    guest = false;
     try {
       const res = await fetch('/api/user/library');
       if (res.ok) {
@@ -85,7 +184,7 @@ export function createLibraryStore(initial: InitialLibraryState) {
 
   function removeFromWatchlist(id: number): void {
     watchlist = watchlist.filter((w) => w.id !== id);
-    fetch(`/api/user/watchlist?id=${id}`, { method: 'DELETE' }).catch(() => {});
+    persist(`/api/user/watchlist?id=${id}`, { method: 'DELETE' });
   }
 
   function toggleWatchlist(movie: WatchlistCandidate): void {
@@ -112,16 +211,16 @@ export function createLibraryStore(initial: InitialLibraryState) {
     };
 
     watchlist = [newItem, ...watchlist];
-    fetch('/api/user/watchlist', {
+    persist('/api/user/watchlist', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(newItem),
-    }).catch(() => {});
+    });
   }
 
   function undoSeen(id: number): void {
     seenList = seenList.filter((s) => s.id !== id);
-    fetch(`/api/user/seen?id=${id}`, { method: 'DELETE' }).catch(() => {});
+    persist(`/api/user/seen?id=${id}`, { method: 'DELETE' });
   }
 
   function addSeen(movie: SeenCandidate): void {
@@ -140,11 +239,11 @@ export function createLibraryStore(initial: InitialLibraryState) {
 
     watchlist = watchlist.filter((w) => !matchesMovie(w, movie));
 
-    fetch('/api/user/seen', {
+    persist('/api/user/seen', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(newItem),
-    }).catch(() => {});
+    });
   }
 
   /**
@@ -170,16 +269,16 @@ export function createLibraryStore(initial: InitialLibraryState) {
       return item;
     });
 
-    fetch('/api/user/seen', {
+    persist('/api/user/seen', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ movieId: id, rating: newRating }),
-    }).catch(() => {});
+    });
   }
 
   function clearSeen(): void {
     seenList = [];
-    fetch('/api/user/seen?all=true', { method: 'DELETE' }).catch(() => {});
+    persist('/api/user/seen?all=true', { method: 'DELETE' });
   }
 
   function addRecentSeed(movie: SeedMovie, sentenceText: string): void {
@@ -198,11 +297,11 @@ export function createLibraryStore(initial: InitialLibraryState) {
       ...recentSeeds.filter((s) => s.id !== movie.id),
     ].slice(0, 5);
 
-    fetch('/api/user/recent-seeds', {
+    persist('/api/user/recent-seeds', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(nextItem),
-    }).catch(() => {});
+    });
   }
 
   function isInWatchlist(movie: { id: number; title: string } | null): boolean {
@@ -228,6 +327,10 @@ export function createLibraryStore(initial: InitialLibraryState) {
     get sortedWatchlist() {
       return sortedWatchlist;
     },
+    get isGuest() {
+      return guest;
+    },
+    useGuest,
     load,
     reset,
     sync,

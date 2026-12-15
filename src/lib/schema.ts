@@ -88,6 +88,32 @@ export const discoveryLogs = sqliteTable('discovery_logs', {
   index('idx_discovery_logs_created').on(table.createdAt),
 ]);
 
+/**
+ * Pre-generated "movies like X" landing pages. `sections` holds the recommendation
+ * blocks (one per vibe sentence) and `vector` the film's 256-d embedding (JSON array).
+ */
+export const seoFilms = sqliteTable('seo_films', {
+  tmdbId: integer('tmdb_id').primaryKey(),
+  slug: text('slug').notNull().unique(),
+  title: text('title').notNull(),
+  year: integer('year'),
+  originalLanguage: text('original_language'),
+  posterPath: text('poster_path'),
+  overview: text('overview'),
+  director: text('director'),
+  voteAverage: real('vote_average'),
+  voteCount: integer('vote_count'),
+  vector: text('vector'),
+  sections: text('sections'),
+  generatedAt: integer('generated_at'),
+  failedAt: integer('failed_at'),
+  createdAt: integer('created_at').notNull(),
+}, (table) => [
+  index('idx_seo_films_generated').on(table.generatedAt),
+  index('idx_seo_films_language').on(table.originalLanguage),
+]);
+
+export type SeoFilmSelect = typeof seoFilms.$inferSelect;
 export type UserSelect = typeof users.$inferSelect;
 export type UserInsert = typeof users.$inferInsert;
 export type SessionSelect = typeof sessions.$inferSelect;

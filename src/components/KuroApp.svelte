@@ -19,6 +19,8 @@
   } from "$lib/client/discoveryClient";
   import {
     createLibraryStore,
+    hasGuestLibrary,
+    importGuestLibrary,
     type WatchlistCandidate,
     type SeenCandidate,
   } from "$lib/stores/library.svelte";
@@ -42,6 +44,8 @@
     authError?: string | null;
     initialSeedId?: number | null;
     initialSentence?: string | null;
+    initialPreset?: Preset;
+    autoRun?: boolean;
   }
 
   let {
@@ -52,6 +56,8 @@
     authError = null,
     initialSeedId = null,
     initialSentence = null,
+    initialPreset = "all",
+    autoRun = false,
   }: Props = $props();
 
   // Auth & RBAC State (hydrated from +page.server.ts)
@@ -64,12 +70,20 @@
   $effect(() => {
     if (isLoggingOut) return;
     currentUser = initialUser;
+    // Signed-out visitors keep their library in this browser (loaded on mount).
+    if (!initialUser) return;
     library.sync({
       watchlist: initialWatchlist,
       seenList: initialSeenList,
       recentSeeds: initialRecentSeeds,
     });
   });
+
+  /** Signed in: move any library saved while signed out into the account, then load it. */
+  async function loadAccountLibrary() {
+    if (hasGuestLibrary()) await importGuestLibrary();
+    await library.load();
+  }
 
   // Archive Lists Store
   // svelte-ignore state_referenced_locally
@@ -83,7 +97,9 @@
   let selectedSeed = $state<SeedMovie | null>(DEFAULT_SEED);
   // svelte-ignore state_referenced_locally
   let sentence = $state(initialSentence || DEFAULT_SENTENCE);
-  let preset = $state<Preset>("all");
+  // svelte-ignore state_referenced_locally
+  let preset = $state<Preset>(initialPreset);
+  let shareLabel = $state("[SHARE THESE 3 ↗]");
   let isDiscovering = $state(false);
   let discoveryResults = $state<DiscoveryResult | null>(null);
 
@@ -96,12 +112,10 @@
   onMount(async () => {
     inferenceStore.init();
     if (inferenceStore.onDevice) scheduleIdleWarmup();
-    try {
-      localStorage.removeItem("kuro_seen_list");
-      localStorage.removeItem("kuro_watchlist");
-      localStorage.removeItem("kuro_recent_seeds");
-    } catch {
-      // LocalStorage unavailable
+    if (currentUser) {
+      if (hasGuestLibrary()) await loadAccountLibrary();
+    } else {
+      library.useGuest();
     }
 
     // Authoritative session verification on mount:
@@ -120,9 +134,9 @@
         ) {
           currentUser = serverUser;
           if (currentUser) {
-            await library.load();
+            await loadAccountLibrary();
           } else {
-            library.reset();
+            library.useGuest();
           }
         }
       }
@@ -146,13 +160,14 @@
 
     // Hydrate seed movie from URL query param if restored from Archive
     if (initialSeedId) {
-      selectSeedMovie(initialSeedId);
+      await selectSeedMovie(initialSeedId);
+      if (autoRun) handleDiscover();
     }
   });
 
   async function handleAuthSuccess(user: User) {
     currentUser = user;
-    await library.load();
+    await loadAccountLibrary();
   }
 
   async function handleLogout() {
@@ -193,17 +208,13 @@
 
     const hydrated = await fetchSeedById(movieId, fallbackInfo);
     selectedSeed = hydrated;
-    if (currentUser) {
-      library.addRecentSeed(hydrated, sentence);
-    }
+    library.addRecentSeed(hydrated, sentence);
   }
 
   async function handleDiscover() {
     if (!selectedSeed || isDiscovering) return;
 
-    if (currentUser) {
-      library.addRecentSeed(selectedSeed, sentence);
-    }
+    library.addRecentSeed(selectedSeed, sentence);
 
     isDiscovering = true;
     discoveryResults = null;
@@ -219,6 +230,10 @@
       discoveryResults = result;
 
       if (result.matches.length > 0) {
+        replaceState(buildShareUrl(), {});
+      }
+
+      if (result.matches.length > 0) {
         setTimeout(() => {
           resultsStackRef?.scrollIntoView();
         }, 100);
@@ -228,20 +243,45 @@
     }
   }
 
-  function handleToggleWatchlist(movie: WatchlistCandidate) {
-    if (!currentUser) {
-      isAuthModalOpen = true;
-      return;
+  function buildShareUrl(): string {
+    if (!selectedSeed) return "/";
+    const params = new URLSearchParams({ seed: String(selectedSeed.id) });
+    if (sentence.trim()) params.set("sentence", sentence.trim());
+    if (preset !== "all") params.set("preset", preset);
+    params.set("run", "1");
+    return `/?${params.toString()}`;
+  }
+
+  async function handleShare() {
+    const url = `${window.location.origin}${buildShareUrl()}`;
+    const title = selectedSeed
+      ? `3 horror movies like ${selectedSeed.title} — kuro.`
+      : "kuro. horror recommendations";
+    try {
+      if (navigator.share && window.matchMedia("(pointer: coarse)").matches) {
+        await navigator.share({ title, text: sentence.trim() || title, url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      shareLabel = "[LINK COPIED ✓]";
+    } catch {
+      // Fallback for browsers without async clipboard permission
+      const input = document.createElement("textarea");
+      input.value = url;
+      document.body.appendChild(input);
+      input.select();
+      const copied = document.execCommand("copy");
+      input.remove();
+      shareLabel = copied ? "[LINK COPIED ✓]" : "[COPY FAILED]";
     }
+    setTimeout(() => (shareLabel = "[SHARE THESE 3 ↗]"), 2000);
+  }
+
+  function handleToggleWatchlist(movie: WatchlistCandidate) {
     library.toggleWatchlist(movie);
   }
 
   function handleToggleSeen(movie: SeenCandidate) {
-    if (!currentUser) {
-      isAuthModalOpen = true;
-      return;
-    }
-
     const addedToSeen = library.toggleSeen(movie);
     if (addedToSeen && discoveryResults) {
       discoveryResults = {
@@ -316,6 +356,15 @@
         onDiscover={handleDiscover}
       />
 
+      {#if discoveryResults && discoveryResults.matches.length > 0 && !isDiscovering}
+        <div class="border-b border-[#262629] px-4 py-2.5 flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[#8A8882]">
+          <span>04 / THREE NIGHTMARES</span>
+          <button type="button" onclick={handleShare} class="text-[#F2EFE9] hover:text-accent transition-colors">
+            {shareLabel}
+          </button>
+        </div>
+      {/if}
+
       <!-- Block 04 / RESULTS STACK -->
       <ResultsStack
         bind:this={resultsStackRef}
@@ -339,6 +388,7 @@
             <span>ACCENT</span>
           </div>
           <span class="text-[#262629]">|</span>
+          <a href="/movies-like" class="hover:text-accent transition-colors">[MOVIES LIKE…]</a>
           <a
             href="https://github.com/sidchigo/kuro"
             target="_blank"
@@ -364,11 +414,11 @@
       seenList={library.seenList}
       onSelectWatchlistSeed={(item) => selectSeedMovie(item.id, item)}
       onWatchlistMarkSeen={handleToggleSeen}
-      onRemoveWatchlist={(id) => currentUser && library.removeFromWatchlist(id)}
+      onRemoveWatchlist={(id) => library.removeFromWatchlist(id)}
       onLoadRecentSeed={handleLoadRecentSeed}
-      onRateSeenMovie={(id, rating) => currentUser && library.rateSeen(id, rating)}
-      onUndoSeen={(id) => currentUser && library.undoSeen(id)}
-      onClearSeen={() => currentUser && library.clearSeen()}
+      onRateSeenMovie={(id, rating) => library.rateSeen(id, rating)}
+      onUndoSeen={(id) => library.undoSeen(id)}
+      onClearSeen={() => library.clearSeen()}
     />
   </div>
 

@@ -118,6 +118,19 @@ textarea.sentence-canvas-textarea::selection,
   background-color: var(--accent) !important;
 }
 
+/*
+  The forced .text-accent above would otherwise beat hover text colors on the same element,
+  e.g. an active [PLAN ✓] turning accent-on-accent (invisible) on hover. These selectors are
+  more specific, so the hover color wins.
+*/
+.hover\:text-\[\#0A0A0B\]:hover {
+  color: #0A0A0B !important;
+}
+
+.hover\:text-\[\#F2EFE9\]:hover {
+  color: #F2EFE9 !important;
+}
+
 .group:hover .group-hover\:text-accent,
 .group:hover .group-hover\:text-\[\#E62E25\] {
   color: var(--accent) !important;

@@ -119,6 +119,25 @@ export async function ensureDbInitialized() {
         result_count INTEGER NOT NULL,
         created_at INTEGER NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS seo_films (
+        tmdb_id INTEGER PRIMARY KEY,
+        slug TEXT UNIQUE NOT NULL,
+        title TEXT NOT NULL,
+        year INTEGER,
+        original_language TEXT,
+        poster_path TEXT,
+        overview TEXT,
+        director TEXT,
+        vote_average REAL,
+        vote_count INTEGER,
+        vector TEXT,
+        sections TEXT,
+        generated_at INTEGER,
+        failed_at INTEGER,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_seo_films_generated ON seo_films(generated_at);
+      CREATE INDEX IF NOT EXISTS idx_seo_films_language ON seo_films(original_language);
       CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
       CREATE INDEX IF NOT EXISTS idx_watchlists_user ON watchlists(user_id);
       CREATE INDEX IF NOT EXISTS idx_seen_user ON seen_movies(user_id);

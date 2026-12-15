@@ -1,9 +1,9 @@
 User-agent: *
 Allow: /
-Allow: /archive
 Allow: /llms.txt
 Allow: /llms-full.txt
 Disallow: /admin
+Disallow: /archive
 Disallow: /api/auth/
 Disallow: /api/admin/
 Disallow: /api/user/
