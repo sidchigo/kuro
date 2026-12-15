@@ -1,4 +1,19 @@
-import type { Handle } from '@sveltejs/kit';
+import type { Handle, ServerInit } from '@sveltejs/kit';
+import { building } from '$app/environment';
+import { getFeatureExtractionPipeline, getServerVibeAnchors } from '$lib/embeddings';
+
+/**
+ * Server is the default ranking engine, so load EmbeddingGemma and the vibe anchors
+ * at boot instead of on the first visitor's request. Fire-and-forget: startup is not blocked.
+ */
+export const init: ServerInit = () => {
+  if (building) return;
+  const started = Date.now();
+  getFeatureExtractionPipeline()
+    .then(() => getServerVibeAnchors())
+    .then(() => console.log(`[kuro] Embedding model warm in ${Date.now() - started}ms`))
+    .catch((err) => console.warn('[kuro] Embedding warmup failed; will retry on first request:', err));
+};
 
 export const handle: Handle = async ({ event, resolve }) => {
   if (event.url.pathname === '/login') {

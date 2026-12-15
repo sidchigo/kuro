@@ -10,6 +10,7 @@
     User,
   } from "$lib/types";
   import { scheduleIdleWarmup } from "$lib/embeddingClient";
+  import { inferenceStore } from "$lib/stores/inference.svelte";
   import { DEFAULT_SEED, DEFAULT_SENTENCE } from "$lib/client/defaults";
   import {
     runDiscovery,
@@ -30,6 +31,7 @@
   import ResultsStack from "./ResultsStack.svelte";
   import RightColumn from "./RightColumn.svelte";
   import AccentSwitcher from "./AccentSwitcher.svelte";
+  import InferenceSwitcher from "./InferenceSwitcher.svelte";
   import AuthModal from "./AuthModal.svelte";
 
   interface Props {
@@ -92,7 +94,8 @@
   let isSeedSeen = $derived(library.isSeen(selectedSeed));
 
   onMount(async () => {
-    scheduleIdleWarmup();
+    inferenceStore.init();
+    if (inferenceStore.onDevice) scheduleIdleWarmup();
     try {
       localStorage.removeItem("kuro_seen_list");
       localStorage.removeItem("kuro_watchlist");
@@ -211,6 +214,7 @@
         sentence,
         preset,
         seenList: library.seenList,
+        onDevice: inferenceStore.onDevice,
       });
       discoveryResults = result;
 
@@ -346,6 +350,9 @@
         </div>
         <AccentSwitcher showLabel={false} />
       </footer>
+      <div class="lg:hidden border-t border-[#262629] py-3 px-4 bg-[#0A0A0B]">
+        <InferenceSwitcher />
+      </div>
     </main>
 
     <!-- 3. RIGHT COLUMN: Watchlist, Recent Seeds & Watched Archive -->

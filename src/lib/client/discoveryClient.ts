@@ -25,6 +25,8 @@ export interface RunDiscoveryParams {
   sentence: string;
   preset: Preset;
   seenList: SeenItem[];
+  /** Opt-in: rank with the in-browser Web Worker instead of the server. */
+  onDevice?: boolean;
 }
 
 function filterCandidates(
@@ -168,21 +170,22 @@ async function runWorkerPipeline(
 }
 
 /**
- * Executes horror discovery: prefers client-side Web Worker EmbeddingGemma inference,
- * falling back transparently to the server discovery pipeline.
+ * Executes horror discovery on the server by default. When the user opts in to
+ * on-device inference, ranks in the Web Worker and falls back to the server on failure.
  */
 export async function runDiscovery({
   seed,
   sentence,
   preset,
   seenList,
+  onDevice = false,
 }: RunDiscoveryParams): Promise<DiscoveryResult> {
   const trimmedSentence = sentence.trim();
   const blacklistIds = seenList.map((s) => s.id);
   const blacklistTitles = seenList.map((s) => s.title);
 
   try {
-    if (isEmbeddingWorkerSupported()) {
+    if (onDevice && isEmbeddingWorkerSupported()) {
       try {
         const workerResult = await runWorkerPipeline(
           seed,

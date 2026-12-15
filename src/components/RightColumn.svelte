@@ -2,6 +2,7 @@
   import type { WatchlistItem, RecentSeedItem, SeenItem, User } from '$lib/types';
   import PosterImage from './PosterImage.svelte';
   import AccentSwitcher from './AccentSwitcher.svelte';
+  import InferenceSwitcher from './InferenceSwitcher.svelte';
 
   interface Props {
     currentUser: User | null;
@@ -289,7 +290,8 @@
   </div>
 
   <!-- Color Accent Switcher -->
-  <div class="pt-4 border-t border-[#262629] mt-6 flex items-center justify-between">
+  <div class="pt-4 border-t border-[#262629] mt-6 flex flex-col items-start gap-3">
     <AccentSwitcher />
+    <InferenceSwitcher />
   </div>
 </aside>
